@@ -1,51 +1,58 @@
 const request = require('request');
 
+function getPingContent(discordPing) {
+    if (!discordPing || !discordPing.enabled || !discordPing.type) {
+        return undefined;
+    }
+
+    if (discordPing.type === 'role' && discordPing.id) return `<@&${discordPing.id}>`;
+    if (discordPing.type === 'user' && discordPing.id) return `<@${discordPing.id}>`;
+    if (discordPing.type === 'everyone') return '@everyone';
+    return undefined;
+}
+
 module.exports = {
-    sendWebhook: async (webhookURL, color, title, productDetails) => {
-        try {            
-            const embed = {
+    sendLiveWebhook: async (webhookURL, streamDetails, discordPing) => {
+        try {
+            const payload = {
+                content: getPingContent(discordPing),
                 embeds: [{
                     author: {
-                        name: `${title} @ ${productDetails.site}`,
-                        url: productDetails.site
+                        name: `🔴 ${streamDetails.username} is now LIVE on Whatnot`,
+                        url: streamDetails.streamUrl
                     },
-                    color: color,
-                    title: productDetails.product.title,
-                    url: `${productDetails.site}/products/${productDetails.product.handle}`,
-                    thumbnail: {
-                        "url": productDetails.product.images[0] ? productDetails.product.images[0].src : 'https://i.imgur.com/NO25iZV.png'
-                    },
+                    color: 14899790,
+                    title: streamDetails.streamTitle || 'Tap to join the live stream',
+                    url: streamDetails.streamUrl,
+                    thumbnail: streamDetails.thumbnailUrl ? { url: streamDetails.thumbnailUrl } : undefined,
                     footer: {
-                        icon_url: "https://cdn.iconscout.com/icon/free/png-256/shopify-226579.png",
-                        text: "Shopify Monitor by Rock @ StormeIO"
+                        text: 'Whatnot Live Monitor'
                     },
-                    type: 'rich',
-                    fields: productDetails.restockedVariants.map((variant) => {
-                        return {
-                            name: (variant.available) ? `${variant.title}: ${(variant.inventory_quantity) ? variant.inventory_quantity : '1+'} Stock` : `${variant.title}: OOS`,
-                            value: (variant.available) ? `[ATC](${productDetails.site}/cart/${variant.id}:1)` : `${variant.id}`,
+                    fields: [
+                        {
+                            name: 'Streamer',
+                            value: `@${streamDetails.username}`,
+                            inline: true
+                        },
+                        {
+                            name: 'Status',
+                            value: 'Live',
                             inline: true
                         }
-                    }),
+                    ],
                     timestamp: new Date().toISOString()
                 }]
-            }
-            // @DEBUG: console.log(embed);
-            
+            };
+
             request.post({
                 url: webhookURL,
-                followAllRedirects: true,
-                simple: false,
-                resolveWithFullResponse: true,
                 headers: {
-                    'content-type': 'application/json',
+                    'content-type': 'application/json'
                 },
-                body: JSON.stringify(embed)
-            })
+                body: JSON.stringify(payload)
+            });
         } catch (webhookError) {
             console.error('WEBHOOK: ' + webhookError.message);
-            await new Promise((resolve) => setTimeout(() => resolve(), 5000));
-            return module.exports.sendWebhook(webhookURL, color, title, productDetails);
         }
     }
-}
+};

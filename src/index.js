@@ -1,41 +1,57 @@
-const Monitor = require('./class/monitor.js');
-const { sendWebhook } = require('../utils/webhook.js');
+const WhatnotMonitor = require('./class/whatnotMonitor.js');
+const { sendLiveWebhook } = require('../utils/webhook.js');
 
 const fs = require('fs');
+const config = require('../config/config.json');
 
-let proxies = [],
-    sites = [],
-    webhooks = [];
+let proxies = [];
+let streamers = [];
+let webhooks = [];
 
-fs.readFileSync(__dirname + '/../config/proxies.txt', 'utf-8')
-    .split(/\r?\n/).forEach(line => proxies.push(line));
-fs.readFileSync(__dirname + '/../config/sites.txt', 'utf-8')
-    .split(/\r?\n/).forEach(line => sites.push(line));
-fs.readFileSync(__dirname + '/../config/webhooks.txt', 'utf-8')
-    .split(/\r?\n/).forEach(line => {
+if (fs.existsSync(__dirname + '/../config/proxies.txt')) {
+    fs.readFileSync(__dirname + '/../config/proxies.txt', 'utf-8')
+        .split(/\r?\n/)
+        .forEach(line => {
+            if (line.replace(/\s/g, '') !== '') proxies.push(line);
+        });
+}
+
+fs.readFileSync(__dirname + '/../config/streamers.txt', 'utf-8')
+    .split(/\r?\n/)
+    .forEach(line => {
         line = line.replace(/\s/g, '');
-        if (line != '') webhooks.push(line);
+        if (line !== '') streamers.push(line);
     });
 
-sites.forEach(site => {
-    const currentMonitor = new Monitor({
-        site,
-        proxies
+fs.readFileSync(__dirname + '/../config/webhooks.txt', 'utf-8')
+    .split(/\r?\n/)
+    .forEach(line => {
+        line = line.replace(/\s/g, '');
+        if (line !== '') webhooks.push(line);
     });
 
-    console.log('Monitor Started for ' + site);
+if (!streamers.length) {
+    console.error('No streamers found in config/streamers.txt');
+    process.exit(1);
+}
 
-    currentMonitor.on('newProduct', productDetails => {
+streamers.forEach(username => {
+    const monitor = new WhatnotMonitor({
+        username,
+        proxies,
+        pollInterval: config.pollIntervalMs || 30000
+    });
+
+    console.log('Monitor Started for @' + username);
+
+    monitor.on('live', details => {
         for (let i = 0; i < webhooks.length; i++) {
-            sendWebhook(webhooks[i], 1305395, 'New Product', productDetails);
+            sendLiveWebhook(webhooks[i], details, config.discordPing);
         }
-        console.log('New Product @ ' + productDetails.site + ': ' + productDetails.product.title)
+        console.log(`LIVE @${details.username} | ${details.streamTitle || 'Untitled Stream'}`);
     });
-    
-    currentMonitor.on('restockedProduct', restockDetails => {
-        for (let i = 0; i < webhooks.length; i++) {
-            sendWebhook(webhooks[i], 242172, 'Product Restock', restockDetails);
-        }
-        console.log('Restock @ ' + restockDetails.site + ': ' + restockDetails.product.title)
+
+    monitor.on('offline', details => {
+        console.log(`OFFLINE @${details.username}`);
     });
-})
+});
